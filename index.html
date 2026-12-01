@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treasure Coin Calculator</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🪙</text></svg>">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #000;
+    --fg: #e6e6e6;
+    --field: #161616;
+    --hover: #2e2e2e;
+    --border: #3a3a3a;
+    --muted: #9a9a9a;
+    --error: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 16px 48px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; font-weight: 600; margin: 0 0 20px; }
+  .coins { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  input, select {
+    background: var(--field);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 9px;
+    font: inherit;
+  }
+  input { width: 7rem; }
+  select:hover, input:hover { background: var(--hover); }
+  :focus-visible { outline: 2px solid #8a8a8a; outline-offset: 2px; }
+  #error { color: var(--error); min-height: 1.5em; margin: 0 0 8px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 740px; }
+  th { font-size: .82rem; font-weight: 600; padding: 0 6px 10px; text-align: center; }
+  td { padding: 8px 6px; text-align: center; border-top: 1px solid #1f1f1f; }
+  th:first-child, td:first-child { text-align: left; }
+  td.neg { color: var(--muted); }
+  .note { color: var(--muted); font-size: .88rem; margin: 18px 0 0; }
+  .note p { margin: 0 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Treasure Coin Calculator</h1>
+
+  <div class="coins">
+    <label for="coins">Treasure Coins you have</label>
+    <input id="coins" type="number" min="0" step="1" value="0" inputmode="numeric">
+  </div>
+  <p id="error" role="alert"></p>
+
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Hero</th>
+          <th>Current level</th>
+          <th>Goal level</th>
+          <th>TC needed<br>(400k final run)</th>
+          <th>100k runs<br>(400k final run)</th>
+          <th>TC needed<br>(300k final run)</th>
+          <th>100k runs<br>(300k final run)</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <p>Negative TC means you are already covered and only need the final run.</p>
+    <p>Assumes only 100k runs (11 TC each). Leaderboard TC is not included.</p>
+    <p>Artemis and Demeter only have the 400k option.</p>
+  </div>
+</main>
+
+<script>
+  // Parameters (do not change)
+  const LEVELS = [
+    ["Not unlocked", 0], ["Unlocked", 22], ["1 Star", 44], ["2 Star", 66],
+    ["3 Star", 88], ["4 Star", 132], ["5 Star", 176], ["6 Star", 220],
+    ["7 Star", 286], ["8 Star", 352],
+  ];
+  const RUN_100K = 11;  // S
+  const RUN_300K = 51;  // M
+  const RUN_400K = 71;  // L
+  const HEROES = [  // [name, can use the 300k final run?]
+    ["Cleo", true], ["Thor", true], ["Wukong", true],
+    ["Artemis", false], ["Demeter", false],
+  ];
+  const levelValue = Object.fromEntries(LEVELS);
+
+  // Logic
+  const tcNeeded = (goal, current, coins, finalRun) => goal - current - coins - finalRun;
+  const runsNeeded = (tc) => Math.max(0, Math.ceil(tc / RUN_100K));
+
+  // Build the table
+  const tbody = document.querySelector("tbody");
+  const options = LEVELS.map(([name]) => `<option>${name}</option>`).join("");
+  const rows = HEROES.map(([name, has300k]) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      `<td>${name}</td>` +
+      `<td><select class="cur" aria-label="${name} current level">${options}</select></td>` +
+      `<td><select class="goal" aria-label="${name} goal level">${options}</select></td>` +
+      `<td></td><td></td><td></td><td></td>`;
+    tr.querySelector(".cur").value = "Not unlocked";
+    tr.querySelector(".goal").value = "Unlocked";
+    tbody.appendChild(tr);
+    return { tr, has300k, cells: [...tr.querySelectorAll("td")].slice(3) };
+  });
+
+  function setCell(td, value) {
+    td.textContent = value === null ? "\u2014" : value;
+    td.classList.toggle("neg", typeof value === "number" && value < 0);
+  }
+
+  function update() {
+    const raw = document.getElementById("coins").value.trim();
+    const coins = raw === "" ? 0 : Number(raw);
+    const error = document.getElementById("error");
+
+    if (!Number.isInteger(coins) || coins < 0) {
+      error.textContent = "Enter Treasure Coins as a whole number (0 or more).";
+      rows.forEach(r => r.cells.forEach(td => setCell(td, null)));
+      return;
+    }
+    error.textContent = "";
+
+    for (const { tr, has300k, cells } of rows) {
+      const goal = levelValue[tr.querySelector(".goal").value];
+      const cur = levelValue[tr.querySelector(".cur").value];
+      const tcL = tcNeeded(goal, cur, coins, RUN_400K);
+      setCell(cells[0], tcL);
+      setCell(cells[1], runsNeeded(tcL));
+      if (has300k) {
+        const tcM = tcNeeded(goal, cur, coins, RUN_300K);
+        setCell(cells[2], tcM);
+        setCell(cells[3], runsNeeded(tcM));
+      } else {
+        setCell(cells[2], null);
+        setCell(cells[3], null);
+      }
+    }
+  }
+
+  document.addEventListener("input", update);
+  document.addEventListener("change", update);
+  update();
+</script>
+</body>
+</html>
